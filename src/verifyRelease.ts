@@ -226,6 +226,17 @@ async function installDotnetPackageVersion(
       if (!(await isNugetPackageAvailable(packageRef, opts.packageVersion))) {
         return false
       }
+      // `isNugetPackageAvailable` queries nuget.org directly and bypasses any
+      // local cache, but `dotnet add package` resolves the version through
+      // NuGet's own HTTP cache, which keeps a source's package-version list
+      // for 30 minutes regardless of how often we retry (`dotnet add
+      // package` has no `--no-http-cache` equivalent of `dotnet restore`).
+      // Once one attempt observes a version list from before this release,
+      // every retry would keep reading that same stale list - and failing
+      // with NU1102 - for up to 30 minutes even though the probe above just
+      // confirmed the version is live. Clear it first so every attempt
+      // re-queries the feed.
+      clearNugetHttpCache()
       const addExec = shell.exec(addCmd, { cwd })
       if (addExec.code === 0) {
         return true
@@ -280,6 +291,25 @@ export async function retryUntil(
       )
     }
     await new Promise(resolve => setTimeout(resolve, opts.intervalMs ?? 5000))
+  }
+}
+
+/**
+ * Clears NuGet's local HTTP cache (see
+ * https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders#http-cache),
+ * which otherwise serves a per-source list of package versions for up to 30
+ * minutes before re-checking the feed. `dotnet add package` and `dotnet
+ * restore` share this cache; only `dotnet restore` exposes a flag
+ * (`--no-http-cache`) to bypass it, so clearing it is the only lever
+ * available to `dotnet add package`.
+ */
+export function clearNugetHttpCache(): void {
+  const clearCmd = `dotnet nuget locals http-cache --clear`
+  const clearExec = shell.exec(clearCmd)
+  if (clearExec.code !== 0) {
+    core.debug(
+      `Failed to clear NuGet http-cache: \n${clearExec.stderr}\n${clearExec.stdout}`
+    )
   }
 }
 

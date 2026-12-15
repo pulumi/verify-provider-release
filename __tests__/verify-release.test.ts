@@ -3,7 +3,12 @@
  * src/verifyRelease.ts
  */
 
-import { isNugetPackageAvailable, retryUntil } from '../src/verifyRelease'
+import shell from 'shelljs'
+import {
+  clearNugetHttpCache,
+  isNugetPackageAvailable,
+  retryUntil
+} from '../src/verifyRelease'
 
 describe('retryUntil', () => {
   it('returns once the attempt succeeds', async () => {
@@ -107,5 +112,31 @@ describe('isNugetPackageAvailable', () => {
       'https://api.nuget.org/v3-flatcontainer/pulumi.gcp/9.31.0-alpha.1784719443/pulumi.gcp.9.31.0-alpha.1784719443.nupkg',
       { method: 'HEAD' }
     )
+  })
+})
+
+describe('clearNugetHttpCache', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('runs the NuGet locals clear command', () => {
+    const execMock = jest
+      .spyOn(shell, 'exec')
+      .mockReturnValue({ code: 0, stdout: '', stderr: '' } as never)
+
+    clearNugetHttpCache()
+
+    expect(execMock).toHaveBeenCalledWith(
+      'dotnet nuget locals http-cache --clear'
+    )
+  })
+
+  it('does not throw when the clear command fails', () => {
+    jest
+      .spyOn(shell, 'exec')
+      .mockReturnValue({ code: 1, stdout: '', stderr: 'boom' } as never)
+
+    expect(() => clearNugetHttpCache()).not.toThrow()
   })
 })
