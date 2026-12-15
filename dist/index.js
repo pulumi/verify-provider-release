@@ -130644,16 +130644,10 @@ async function installDotnetPackageVersion(cwd, opts) {
         if (!(await isNugetPackageAvailable(packageRef, opts.packageVersion))) {
             return false;
         }
-        // `isNugetPackageAvailable` queries nuget.org directly and bypasses any
-        // local cache, but `dotnet add package` resolves the version through
-        // NuGet's own HTTP cache, which keeps a source's package-version list
-        // for 30 minutes regardless of how often we retry (`dotnet add
-        // package` has no `--no-http-cache` equivalent of `dotnet restore`).
-        // Once one attempt observes a version list from before this release,
-        // every retry would keep reading that same stale list - and failing
-        // with NU1102 - for up to 30 minutes even though the probe above just
-        // confirmed the version is live. Clear it first so every attempt
-        // re-queries the feed.
+        // `dotnet add package` resolves versions via NuGet's HTTP cache, which
+        // stays stale for 30 minutes regardless of retries (no --no-http-cache
+        // equivalent like `dotnet restore` has). Clear it so this attempt
+        // doesn't read a stale version list from an earlier one.
         clearNugetHttpCache();
         const addExec = shelljs_1.default.exec(addCmd, { cwd });
         if (addExec.code === 0) {
@@ -130694,13 +130688,9 @@ async function retryUntil(description, opts, attempt) {
     }
 }
 /**
- * Clears NuGet's local HTTP cache (see
- * https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders#http-cache),
- * which otherwise serves a per-source list of package versions for up to 30
- * minutes before re-checking the feed. `dotnet add package` and `dotnet
- * restore` share this cache; only `dotnet restore` exposes a flag
- * (`--no-http-cache`) to bypass it, so clearing it is the only lever
- * available to `dotnet add package`.
+ * Clears NuGet's local HTTP cache, which otherwise serves a stale
+ * package-version list for up to 30 minutes. See
+ * https://learn.microsoft.com/en-us/nuget/consume-packages/managing-the-global-packages-and-cache-folders#http-cache
  */
 function clearNugetHttpCache() {
     const clearCmd = `dotnet nuget locals http-cache --clear`;
